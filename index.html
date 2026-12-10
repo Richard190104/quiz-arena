@@ -73,6 +73,8 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 .lv:disabled .nm{opacity:.4}
 .foot{margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--mut);font-size:20px}
 .foot .sp{flex:1}
+.board.train .pl.r{visibility:hidden}
+.board.train .pl.me .s{color:var(--ok)}
 .lb{margin-top:26px;border-top:3px dashed var(--line);padding-top:16px}
 .lb h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:14px;color:var(--coin);margin:0 0 10px}
 .lb table{width:100%;border-collapse:collapse;font-size:22px}
@@ -87,7 +89,7 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
   <p id="sub">Načítavam otázky…</p>
   <div class="chips" id="chips"></div>
   <div class="grid" id="grid"></div>
-  <div class="foot"><span id="stat"></span><span class="sp"></span><button class="btn sec" id="reset">RESET</button></div>
+  <div class="foot"><span id="stat"></span><span class="sp"></span><button class="btn" id="trainBtn">TRÉNING CHÝB</button><button class="btn sec" id="reset">RESET</button></div>
   <div class="lb" id="lb"></div>
 </section>
 
@@ -133,6 +135,7 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 .op.gone{opacity:.25;text-decoration:line-through}
 .op:disabled{cursor:default}
 .op .bt{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--cpu);white-space:nowrap}
+.pws[hidden]{display:none}
 .pws{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:2px dashed var(--line)}
 .pws .l{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--mut);margin-right:4px}
 .pw{font-family:"Press Start 2P",monospace;font-size:9px;min-height:40px;padding:0 10px;border:2px solid var(--coin);background:none;color:var(--coin)}
@@ -148,7 +151,7 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 @media(max-width:600px){.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;order:-1}.pl svg{width:42px;height:42px}}
 </style>
 <section id="game" hidden>
-  <div class="board">
+  <div class="board" id="board">
     <div class="pl me"><span id="meIc">P1</span><span class="s" id="sMe">0</span></div>
     <div class="mid"><b id="qn"></b><span id="qlv"></span></div>
     <div class="pl r"><span class="s" id="sBot">0</span><span id="bNm"></span><span id="bIc"></span></div>
@@ -297,6 +300,7 @@ function renderMap(){
   const seen=Object.keys(st.q).length,mast=Object.values(st.q).filter(v=>v[1]>0&&v[1]>=v[0]-v[1]).length;
   $('stat').textContent=`Videné otázky: ${seen}/${QS.length} · zvládnuté: ${mast}`;
   loadLb();
+  {const n=missed().length;$('trainBtn').textContent=`TRÉNING CHÝB · ${n}`;$('trainBtn').disabled=!n}
   $('sub').textContent=`${pool().length} otázok v hre. Zápas = ${Q_PER} otázok. Správna odpoveď +${C_OK} coinov, séria +${C_STREAK}, výhra nad botom bonus. Coiny minieš v SHOPe.`;
 }
 $('chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;const t=c.dataset.t;
@@ -347,9 +351,20 @@ function pick(n,ex){
   while(out.length<n&&p.length){let t=Math.random()*w.reduce((a,b)=>a+b,0),k=0;while((t-=w[k])>0)k++;out.push(p[k]);p.splice(k,1);w.splice(k,1)}
   return out;
 }
+const TRAIN_OK=2; // koľkokrát za sebou treba trafiť, aby otázka vypadla z tréningu
+const missed=()=>pool().filter(q=>{const s=st.q[q.id];return s&&s[0]>s[1]&&(s[2]||0)<TRAIN_OK});
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function startTrain(){
+  const qs=shuf(missed());if(!qs.length)return;
+  G={mode:'train',lv:0,queue:qs.slice(1),qs:[qs[0]],start:qs.length,used:new Set(),i:0,me:0,bot:0,miss:[],sd:false,streak:0,earned:0,pwUsed:PW_MAX,free:0,dbl:0};
+  $('board').classList.add('train');$('meIc').innerHTML=avatar();$('sMe').textContent=0;
+  $('qlv').textContent='TRÉNING CHÝB';$('pws').hidden=true;
+  show('game');ask();
+}
 function start(lv){
   const qs=pick(Q_PER,new Set());if(!qs.length)return;
-  G={lv,qs,used:new Set(qs.map(q=>q.id)),i:0,me:0,bot:0,miss:[],sd:false,streak:0,earned:0,pwUsed:0,free:st.up.kit?1:0,dbl:0};
+  $('board').classList.remove('train');$('pws').hidden=false;
+  G={mode:'duel',lv,qs,used:new Set(qs.map(q=>q.id)),i:0,me:0,bot:0,miss:[],sd:false,streak:0,earned:0,pwUsed:0,free:st.up.kit?1:0,dbl:0};
   $('bNm').textContent=BOTS[lv][0];$('bIc').innerHTML=bot(lv);$('meIc').innerHTML=avatar();
   $('qlv').textContent=`LEVEL ${lv+1}`;$('sMe').textContent=0;$('sBot').textContent=0;
   show('game');ask();
@@ -362,13 +377,15 @@ function botAnswer(q,rand){
   let r;do r=rnd();while(r.every(x=>corr.has(x)));return r;
 }
 function ask(){
-  const q=G.qs[G.i];G.sel=new Set();G.done=false;G.ba=botAnswer(q);G.q={};
-  $('qn').textContent=G.sd?'ROZSTREL':`OTÁZKA ${G.i+1}/${Q_PER}`;
+  const q=G.qs[G.i],tr=G.mode==='train';G.sel=new Set();G.done=false;G.ba=tr?[]:botAnswer(q);G.q={};G.perm=shuf(q.o.map((_,j)=>j));
+  $('qn').textContent=tr?`ZOSTÁVA ${G.queue.length+1}`:G.sd?'ROZSTREL':`OTÁZKA ${G.i+1}/${Q_PER}`;
   $('qt').textContent=q.l;$('qq').textContent=q.q;
   $('hint').textContent=q.a.length>1?`» Vyber ${q.a.length} správne odpovede`:'';
-  $('opts').innerHTML=q.o.map((o,j)=>`<button class="op" data-j="${j}"><span class="k">${String.fromCharCode(65+j)}</span><span>${esc(o)}</span><span class="bt"></span></button>`).join('');
+  $('opts').innerHTML=G.perm.map((j,d)=>`<button class="op" data-j="${j}"><span class="k">${String.fromCharCode(65+d)}</span><span>${esc(q.o[j])}</span><span class="bt"></span></button>`).join('');
   $('go').textContent='POTVRDIŤ';$('go').disabled=true;
-  $('bs').className='bs';$('bs').textContent=`${BOTS[G.lv][0]} premýšľa…`;
+  clearTimeout(G.tm);$('bs').className='bs';
+  if(tr){const s=st.q[q.id]||[];$('bs').textContent=`Na zvládnutie: ${TRAIN_OK-(s[2]||0)}× správne za sebou`;return}
+  $('bs').textContent=`${BOTS[G.lv][0]} premýšľa…`;
   const t=Math.max(1200,(5200-G.lv*380)*(0.6+Math.random()*0.8));
   clearTimeout(G.tm);G.tm=setTimeout(()=>{if(!G.done){$('bs').className='bs done';$('bs').textContent=`${BOTS[G.lv][0]} už odpovedal`}},t);
   renderPw();
@@ -418,6 +435,7 @@ function submit(){
     G.sel=new Set();$('go').disabled=true;$('hint').textContent='Vedľa! Druhá šanca — skús znova.';return;
   }
   G.done=true;clearTimeout(G.tm);
+  if(G.mode==='train'){const s=st.q[q.id]||[0,0,0];s[0]++;if(meOk){s[1]++;s[2]=(s[2]||0)+1}else s[2]=0;st.q[q.id]=s;trainResult(q,meOk,s);return}
   const bOk=G.ba.length===corr.size&&G.ba.every(x=>corr.has(x));
   let gain=0;
   if(meOk&&G.q.retry){G.me++;G.streak=0}
@@ -426,7 +444,7 @@ function submit(){
   if(!meOk||G.q.retry)G.miss.push(q);
   if(G.dbl>0)G.dbl--;
   if(bOk)G.bot++;
-  const s=st.q[q.id]||[0,0];s[0]++;if(meOk&&!G.q.retry)s[1]++;st.q[q.id]=s;
+  const s=st.q[q.id]||[0,0,0];s[0]++;if(meOk&&!G.q.retry){s[1]++;s[2]=(s[2]||0)+1}else s[2]=0;st.q[q.id]=s;
   if(gain){st.coins+=gain;st.total+=gain;G.earned+=gain;coinsUI(true)}
   save();snd(meOk?'ok':'no');
   document.querySelectorAll('.op').forEach(b=>{const j=+b.dataset.j;b.disabled=true;b.classList.remove('sel');
@@ -441,19 +459,43 @@ function submit(){
   $('go').textContent=last&&G.me!==G.bot?'VÝSLEDOK':'ĎALEJ';$('go').disabled=false;
   renderPw();
 }
+function trainResult(q,ok,s){
+  const corr=new Set(q.a),done=ok&&s[2]>=TRAIN_OK;let gain=0;
+  if(done){G.me++;gain=5;st.coins+=gain;st.total+=gain;G.earned+=gain;coinsUI(true)}
+  else{G.queue.splice(Math.min(G.queue.length,2+(Math.random()*3|0)),0,q);if(!ok)G.miss.push(q)}
+  save();snd(ok?'ok':'no');
+  document.querySelectorAll('.op').forEach(b=>{const j=+b.dataset.j;b.disabled=true;b.classList.remove('sel');
+    if(corr.has(j))b.classList.add('ok');else if(G.sel.has(j))b.classList.add('no')});
+  if(gain){const el=document.querySelector('.op.ok');if(el)pop(`+${gain}`,el)}
+  $('sMe').textContent=G.me;$('bs').className='bs done';
+  $('bs').innerHTML=done?'<span class="y">ZVLÁDNUTÁ · vypadla z tréningu</span>':ok?`<span class="y">SPRÁVNE</span> · ešte ${TRAIN_OK-s[2]}× a je zvládnutá`:'NESPRÁVNE · vráti sa o chvíľu';
+  $('go').textContent=G.queue.length?'ĎALEJ':'VÝSLEDOK';$('go').disabled=false;
+}
+function finishTrain(all){
+  save();snd(all?'win':'pw');
+  $('rIc').innerHTML=st.cos.av?avatar():bot(0,'sad');
+  const h=$('rH');h.className='w';h.textContent=all?'VŠETKY CHYBY ZVLÁDNUTÉ!':'TRÉNING PRERUŠENÝ';
+  const left=missed().length;
+  $('rS').innerHTML=`ZVLÁDNUTÉ <b>${G.me}</b> / ${G.start}<br><span class="y">+${G.earned} COINOV</span>${left?`<br>V tréningu ostáva ${left}`:''}`;
+  $('rB').innerHTML=(left?`<button class="btn" data-a="t">POKRAČOVAŤ</button>`:'')+`<button class="btn sec" data-a="m">MAPA</button>`;
+  $('miss').innerHTML='';
+  show('res');
+}
+$('trainBtn').onclick=startTrain;
 $('opts').onclick=e=>{const b=e.target.closest('.op');if(b)toggle(+b.dataset.j)};
 $('go').onclick=()=>{
   if(!G.done){submit();return}
+  if(G.mode==='train'){if(G.queue.length){G.qs.push(G.queue.shift());G.i++;ask()}else finishTrain(true);return}
   if(G.i<G.qs.length-1){G.i++;ask();return}
   if(G.me===G.bot){const n=pick(1,G.used);if(n.length){G.used.add(n[0].id);G.qs.push(n[0]);G.i++;G.sd=true;ask();return}}
   finish();
 };
-$('quit').onclick=()=>{clearTimeout(G.tm);renderMap();show('map')};
+$('quit').onclick=()=>{clearTimeout(G.tm);if(G.mode==='train'&&G.me){finishTrain(false);return}renderMap();show('map')};
 document.addEventListener('keydown',e=>{
   if($('game').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
   const n=parseInt(e.key,10),q=G.qs[G.i];
-  if(n>=1&&n<=q.o.length&&!G.done)toggle(n-1);
-  else if(/^[a-f]$/i.test(e.key)&&!G.done){const j=e.key.toLowerCase().charCodeAt(0)-97;if(j<q.o.length)toggle(j)}
+  if(n>=1&&n<=q.o.length&&!G.done)toggle(G.perm[n-1]);
+  else if(/^[a-f]$/i.test(e.key)&&!G.done){const j=e.key.toLowerCase().charCodeAt(0)-97;if(j<q.o.length)toggle(G.perm[j])}
   else if(e.key==='Enter'&&!$('go').disabled){e.preventDefault();$('go').click()}
 });
 function finish(){
@@ -471,10 +513,10 @@ function finish(){
   $('rB').innerHTML=(nx?`<button class="btn" data-a="n">ĎALŠÍ: ${BOTS[lv+1][0]}</button>`:'')+
     `<button class="btn ${nx?'sec':''}" data-a="r">${win?'ZNOVA':'SKÚSIŤ ZNOVA'}</button><button class="btn sec" data-a="s">SHOP</button><button class="btn sec" data-a="m">MAPA</button>`;
   $('miss').innerHTML=G.miss.length?`<h3>NA ZOPAKOVANIE (${G.miss.length})</h3>`+G.miss.map(q=>
-    `<div class="mi"><p>${esc(q.q)}</p><span>${q.a.map(j=>String.fromCharCode(65+j)+') '+esc(q.o[j])).join('<br>')}</span></div>`).join(''):'<h3>PERFEKTNÁ HRA!</h3>';
+    `<div class="mi"><p>${esc(q.q)}</p><span>${q.a.map(j=>'✓ '+esc(q.o[j])).join('<br>')}</span></div>`).join(''):'<h3>PERFEKTNÁ HRA!</h3>';
   show('res');
 }
-$('rB').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='n')start(G.lv+1);if(a==='r')start(G.lv);if(a==='m'){renderMap();show('map')}if(a==='s'){renderShop();show('shop')}};
+$('rB').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='n')start(G.lv+1);if(a==='r')start(G.lv);if(a==='t')startTrain();if(a==='m'){renderMap();show('map')}if(a==='s'){renderShop();show('shop')}};
 
 function loadLb(){
   const top=st.beaten.length?Math.max(...st.beaten):-1; // najsilnejší porazený
