@@ -496,6 +496,9 @@ fetch('qs.json').then(r=>r.json()).then(d=>{
   if(st.topics){st.topics=st.topics.filter(t=>LECT.includes(t));if(!st.topics.length)st.topics=null}
   renderMap();show('map');
   cloudPull().then(()=>{if(!$('map').hidden)renderMap()});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'&&$('game').hidden)cloudPull().then(()=>{if(!$('map').hidden)renderMap();if(!$('shop').hidden)renderShop();coinsUI()});
+  });
 }).catch(()=>{$('sub').textContent='Otázky sa nepodarilo načítať.';show('map')});
 }
 </script>
