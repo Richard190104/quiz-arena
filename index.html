@@ -49,7 +49,7 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 </style>
 <header class="hud">
   <h1 class="px">KVÍZOVÁ ARÉNA</h1>
-  <div class="r px"><span id="beatL">BOTI 0/10</span><span class="coins" id="coinBox"><svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#b8860b" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#ffd23d" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fff6b0" d="M2 2h1v3H2z"/></svg><b id="coins">00000</b></span><span id="sync" class="sync"></span><button class="btn sec" id="accBtn" hidden>PRIHLÁSIŤ</button><button class="btn" id="shopBtn">SHOP</button></div>
+  <div class="r px"><span id="beatL">BOTI 0/10</span><span class="coins" id="coinBox"><svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#b8860b" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#ffd23d" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fff6b0" d="M2 2h1v3H2z"/></svg><b id="coins">00000</b></span><span id="sync" class="sync"></span><button class="btn" id="shopBtn">SHOP</button></div>
 </header>
 
 <style>
@@ -80,13 +80,15 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 .lb th{font-family:"Press Start 2P",monospace;font-size:9px;font-weight:400;color:var(--mut)}
 .lb .n{text-align:right;white-space:nowrap}
 .lb tr.me td{color:var(--p1)}
+.lb td.w{color:var(--ok)}.lb td.l{color:var(--bad)}
+.lb svg{width:30px;height:30px;vertical-align:middle;margin-right:8px}
 </style>
 <section id="map" hidden>
   <p id="sub">Načítavam otázky…</p>
   <div class="chips" id="chips"></div>
   <div class="grid" id="grid"></div>
   <div class="foot"><span id="stat"></span><span class="sp"></span><button class="btn sec" id="reset">RESET</button></div>
-  <div class="lb" id="lb" hidden></div>
+  <div class="lb" id="lb"></div>
 </section>
 
 <style>
@@ -108,16 +110,6 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 </style>
 <section id="shop" hidden class="shop"></section>
 
-<style>
-.acc{max-width:520px}
-.acc h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:16px;color:var(--coin);margin:0 0 12px}
-.acc p{color:var(--mut);margin:0 0 16px}
-.acc form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.acc input{flex:1 1 220px;min-height:50px;padding:0 12px;font:22px VT323,monospace;background:var(--bg);color:var(--ink);border:3px solid var(--line)}
-.acc input:focus{outline:none;border-color:var(--cpu)}
-.acc .msg{color:var(--cpu);min-height:26px}
-</style>
-<section id="acc" hidden class="acc"></section>
 
 <style>
 .board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;border:3px solid var(--line);background:var(--pan);padding:10px 14px;margin-bottom:16px}
@@ -224,23 +216,33 @@ const TH=[
  {id:'vapor',nm:'VAPORWAVE',p:200,sw:['#25104a','#ff71ce','#01cdfe','#fffb96']}];
 
 const norm=o=>{o.beaten??=[];o.topics??=null;o.q??={};o.coins??=0;o.total??=o.coins;o.inv??={};o.up??={};
-  o.cos??={own:['arcade'],av:null,theme:'arcade',sound:false};return o};
+  o.cos??={own:['arcade'],av:null,theme:'arcade',sound:false};o.rec??={};o.ts??=0;return o};
 const st=norm((()=>{try{return JSON.parse(localStorage.getItem('arena.v1'))||{}}catch(e){return{}}})());
 const localSave=()=>{try{localStorage.setItem('arena.v1',JSON.stringify(st))}catch(e){}};
-const save=()=>{localSave();cloudPush()};
+const save=()=>{st.ts=Date.now();localSave();cloudPush()};
 // ---- CLOUD (Supabase) ----
 const CFG=window.QA_CONFIG||{};
 const SB=CFG.url&&CFG.key&&window.supabase?window.supabase.createClient(CFG.url,CFG.key):null;
-let ME=null,NAME='',pushT=null,syncing=false;
+const ROW='main';let pushT=null;
 const setSync=t=>{$('sync').textContent=t};
 function cloudPush(){
-  if(!SB||!ME||syncing)return;
+  if(!SB)return;
   clearTimeout(pushT);setSync('UKLADÁM…');
   pushT=setTimeout(async()=>{
-    const {error}=await SB.from('players').upsert({id:ME.id,name:NAME,state:st,coins:st.coins,total:st.total,beaten:st.beaten.length,updated_at:new Date().toISOString()});
+    const {error}=await SB.from('game_state').upsert({id:ROW,state:st,updated_at:new Date().toISOString()});
     setSync(error?'CHYBA SYNC':'ULOŽENÉ');
   },1200);
 }
+async function cloudPull(){
+  if(!SB)return;
+  setSync('NAČÍTAVAM…');
+  const {data,error}=await SB.from('game_state').select('state').eq('id',ROW).maybeSingle();
+  if(error){setSync('CHYBA SYNC');return}
+  const remote=data?.state;
+  if(remote&&(remote.ts||0)>(st.ts||0)){for(const k of Object.keys(st))delete st[k];Object.assign(st,norm(remote));localSave();skin();setSync('ULOŽENÉ')}
+  else cloudPush();
+}
+
 let QS=[],LECT=[],G=null,AC=null;
 const pad=n=>String(n).padStart(5,'0');
 const coinsUI=bump=>{$('coins').textContent=pad(st.coins);if(bump){const b=$('coinBox');b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump')}};
@@ -279,7 +281,7 @@ function bot(i,mood){
   let r='';g.forEach((rw,y)=>rw.forEach((v,x)=>{if(v)r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${v}"/>`}));
   return `<svg viewBox="-1 -1 15 15" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
 }
-const show=id=>{for(const s of ['map','shop','acc','game','res'])$(s).hidden=s!==id;$('shopBtn').textContent=id==='shop'?'MAPA':'SHOP';$('shopBtn').hidden=id==='game';$('accBtn').hidden=!SB||id==='game';window.scrollTo(0,0)};
+const show=id=>{for(const s of ['map','shop','game','res'])$(s).hidden=s!==id;$('shopBtn').textContent=id==='shop'?'MAPA':'SHOP';$('shopBtn').hidden=id==='game';window.scrollTo(0,0)};
 const pool=()=>QS.filter(q=>!st.topics||st.topics.includes(q.l));
 
 function renderMap(){
@@ -459,6 +461,7 @@ function finish(){
   let bonus=0;
   if(win){bonus=C_WIN*(lv+1)*(first?2:1);st.coins+=bonus;st.total+=bonus;G.earned+=bonus}
   if(first)st.beaten.push(lv);
+  const rc=st.rec[lv]||[0,0];rc[win?0:1]++;st.rec[lv]=rc;
   save();coinsUI(bonus>0);snd(win?'win':'lose');
   $('rIc').innerHTML=bot(lv,win?'sad':'happy');
   const h=$('rH');h.className=win?'w':'l';
@@ -473,57 +476,18 @@ function finish(){
 }
 $('rB').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='n')start(G.lv+1);if(a==='r')start(G.lv);if(a==='m'){renderMap();show('map')}if(a==='s'){renderShop();show('shop')}};
 
-async function loadLb(){
-  if(!SB)return;
-  const {data,error}=await SB.rpc('leaderboard',{lim:20});
-  if(error||!data){$('lb').hidden=true;return}
-  $('lb').hidden=false;
-  $('lb').innerHTML=`<h2>REBRÍČEK</h2>${data.length?`<table><thead><tr><th>#</th><th>HRÁČ</th><th class="n">BOTI</th><th class="n">COINY</th></tr></thead><tbody>${
-    data.map((r,i)=>`<tr class="${r.me?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td class="n">${r.beaten}/10</td><td class="n">${r.total}</td></tr>`).join('')}</tbody></table>`:'<p>Zatiaľ nikto. Buď prvý.</p>'}`;
-}
-function accUI(){
-  $('accBtn').textContent=ME?NAME.toUpperCase().slice(0,12):'PRIHLÁSIŤ';
-  $('acc').innerHTML=ME?`<h2>PROFIL</h2><p>Prihlásený ako ${esc(ME.email||'')}. Postup sa ukladá do cloudu.</p>
-    <form id="nameF"><input id="nameI" maxlength="24" value="${esc(NAME)}" aria-label="Meno v rebríčku"><button class="btn">ULOŽIŤ MENO</button></form>
-    <div class="msg" id="accMsg"></div><button class="btn sec" id="outB">ODHLÁSIŤ</button>`
-   :`<h2>PRIHLÁSENIE</h2><p>Postup, coiny a nákupy sa uložia do cloudu a uvidíš ich na každom zariadení. Na mail ti príde prihlasovací odkaz.</p>
-    <form id="mailF"><input id="mailI" type="email" required placeholder="meno@stuba.sk" aria-label="E-mail"><button class="btn">POSLAŤ ODKAZ</button></form>
-    <div class="msg" id="accMsg"></div>`;
-}
-$('accBtn').onclick=()=>{if(!$('acc').hidden){renderMap();show('map')}else{accUI();show('acc')}};
-$('acc').addEventListener('submit',async e=>{
-  e.preventDefault();
-  if(e.target.id==='mailF'){
-    $('accMsg').textContent='Posielam…';
-    const {error}=await SB.auth.signInWithOtp({email:$('mailI').value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
-    $('accMsg').textContent=error?`Chyba: ${error.message}`:'Hotovo. Skontroluj mail a klikni na odkaz.';
+function loadLb(){
+  const top=st.beaten.length?Math.max(...st.beaten):-1; // najsilnejší porazený
+  const rows=[];
+  for(let i=9;i>=0;i--){
+    if(i===top)rows.push({me:1});
+    rows.push({i});
   }
-  if(e.target.id==='nameF'){
-    const n=$('nameI').value.trim().slice(0,24);if(!n)return;
-    NAME=n;cloudPush();accUI();$('accMsg').textContent='Meno uložené.';
-  }
-});
-$('acc').addEventListener('click',async e=>{
-  if(e.target.id!=='outB')return;
-  await SB.auth.signOut();
-  for(const k of Object.keys(st))delete st[k];norm(st);localSave();skin();
-  ME=null;accUI();renderMap();show('map');
-});
-async function onSession(s){
-  const u=s?.user||null;
-  if(!u||u.id===ME?.id)return;
-  ME=u;syncing=true;setSync('NAČÍTAVAM…');
-  const {data,error}=await SB.from('players').select('name,state').eq('id',u.id).maybeSingle();
-  syncing=false;
-  if(error){setSync('CHYBA SYNC');accUI();return}
-  if(data){NAME=data.name;for(const k of Object.keys(st))delete st[k];Object.assign(st,norm(data.state||{}));localSave();setSync('ULOŽENÉ')}
-  else{NAME=(u.email||'hrac').split('@')[0].slice(0,24);cloudPush()}
-  skin();accUI();
-  if(QS.length&&$('game').hidden&&$('res').hidden){renderMap();show('map')}
-}
-if(SB){
-  SB.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'))setTimeout(()=>onSession(s),0)});
-  accUI();
+  if(top===-1)rows.push({me:1});
+  const acc=(()=>{let a=0,c=0;for(const v of Object.values(st.q)){a+=v[0];c+=v[1]}return a?Math.round(c/a*100):0})();
+  $('lb').innerHTML=`<h2>REBRÍČEK</h2><table><thead><tr><th>#</th><th>HRÁČ</th><th class="n">TY VS BOT</th></tr></thead><tbody>${
+    rows.map((r,k)=>r.me?`<tr class="me"><td>${k+1}</td><td>${st.cos.av?avatar():''}TY</td><td class="n">${acc} % správne · ${st.total} coinov</td></tr>`:
+      (()=>{const [w,l]=st.rec[r.i]||[0,0];return `<tr><td>${k+1}</td><td>${bot(r.i)}${BOTS[r.i][0]}</td><td class="n ${w>l?'w':l>w?'l':''}">${w||l?`${w} : ${l}`:'–'}</td></tr>`})()).join('')}</tbody></table>`;
 }
 
 skin();coinsUI();
@@ -531,6 +495,7 @@ fetch('qs.json').then(r=>r.json()).then(d=>{
   QS=d;LECT=[...new Set(d.map(q=>q.l))].sort((a,b)=>a.localeCompare(b,'sk'));
   if(st.topics){st.topics=st.topics.filter(t=>LECT.includes(t));if(!st.topics.length)st.topics=null}
   renderMap();show('map');
+  cloudPull().then(()=>{if(!$('map').hidden)renderMap()});
 }).catch(()=>{$('sub').textContent='Otázky sa nepodarilo načítať.';show('map')});
 }
 </script>
