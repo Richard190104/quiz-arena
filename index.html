@@ -54,7 +54,7 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 </style>
 <header class="hud">
   <h1 class="px">KVÍZOVÁ ARÉNA</h1>
-  <div class="r px"><span id="beatL">BOTI 0/10</span><span class="coins" id="coinBox"><svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#b8860b" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#ffd23d" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fff6b0" d="M2 2h1v3H2z"/></svg><b id="coins">00000</b></span><span id="sync" class="sync"></span><button class="tg" id="sndBtn">ZVUK</button><button class="tg" id="musBtn">HUDBA</button><button class="btn" id="shopBtn">SHOP</button></div>
+  <div class="r px"><span id="beatL">BOTI 0/10</span><span class="coins" id="coinBox"><svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#b8860b" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#ffd23d" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fff6b0" d="M2 2h1v3H2z"/></svg><b id="coins">00000</b></span><span id="sync" class="sync"></span><button class="tg" id="sndBtn">ZVUK</button><button class="tg" id="musBtn">HUDBA</button><button class="btn sec" id="achBtn">ACHIEVEMENTY</button><button class="btn" id="shopBtn">SHOP</button></div>
 </header>
 
 <style>
@@ -110,7 +110,6 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
   <div class="grid" id="grid"></div>
   <div class="foot"><span id="stat"></span><span class="sp"></span><button class="btn sec" id="reset">RESET</button></div>
   <div class="lb" id="lb"></div>
-  <div class="lb" id="ach"></div>
 </section>
 
 <style>
@@ -131,6 +130,18 @@ button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
 .lvp{display:flex;gap:4px}.lvp i{width:18px;height:8px;background:var(--line)}.lvp i.f{background:var(--coin)}
 </style>
 <section id="shop" hidden class="shop"></section>
+
+<style>
+.achp h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:14px;color:var(--coin);margin:0 0 12px}
+.achp .sd{color:var(--mut);font-size:20px;margin:0 0 16px}
+.bar{height:22px;border:3px solid var(--line);background:var(--bg);position:relative;margin-bottom:22px}
+.bar i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(90deg,var(--coin) 0 10px,color-mix(in srgb,var(--coin) 75%,#000) 10px 12px)}
+.bar.sm{height:12px;border-width:2px;margin:4px 0 0}
+.bar.sm i{background:var(--cpu)}
+.ac.on .bar.sm i{background:var(--coin)}
+.ac .pc{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--mut);text-align:right}
+</style>
+<section id="achv" hidden class="achp"></section>
 
 
 <style>
@@ -310,34 +321,39 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 // achievementy
 const mastered=()=>Object.values(st.q).filter(v=>v[1]>0&&v[1]>=v[0]-v[1]).length;
-const ACH=[
- ['win1','PRVÁ KRV','Poraz prvého bota',()=>st.beaten.length>=1],
- ['win5','POLOVICA CESTY','Poraz 5 botov',()=>st.beaten.length>=5],
- ['win10','MAJSTER ARÉNY','Poraz Omegu',()=>st.beaten.includes(9)],
- ['perfect','PERFEKTNÝ ZÁPAS','Vyhraj duel bez jedinej chyby',()=>st.stat.perfect>0],
- ['str5','SÉRIA 5','5 správnych odpovedí za sebou',()=>st.stat.streak>=5],
- ['str15','NEOMYLNÝ','15 správnych odpovedí za sebou',()=>st.stat.streak>=15],
- ['time10','RÝCHLIK','10 správnych v časovke',()=>st.stat.timeBest>=10],
- ['time20','BLESK','20 správnych v časovke',()=>st.stat.timeBest>=20],
- ['train','BEZ CHÝB','Vyprázdni tréning chýb',()=>st.stat.trainClear>0],
- ['all','MARATÓN','Dokonči režim všetky otázky',()=>st.stat.allDone>0],
- ['seen','PRIESKUMNÍK','Uvidel si všetky otázky',()=>QS.length>0&&QS.every(q=>st.q[q.id])],
- ['mast50','ŠPRT','50 zvládnutých otázok',()=>mastered()>=50],
- ['mastAll','PRIPRAVENÝ NA SKÚŠKU','Všetky otázky zvládnuté',()=>QS.length>0&&mastered()>=QS.length],
- ['rich','BOHÁČ','Zarob celkovo 1000 coinov',()=>st.total>=1000],
- ['shop','ZÁKAZNÍK','Kúp niečo v shope',()=>st.stat.buys>0]];
+const b1=v=>[v?1:0,1];
+const ACH=[ // [id, názov, popis, ()=>[aktuálne, cieľ]]
+ ['win1','PRVÁ KRV','Poraz prvého bota',()=>[Math.min(st.beaten.length,1),1]],
+ ['win5','POLOVICA CESTY','Poraz 5 botov',()=>[Math.min(st.beaten.length,5),5]],
+ ['win10','MAJSTER ARÉNY','Poraz všetkých 10 botov',()=>[st.beaten.length,10]],
+ ['perfect','PERFEKTNÝ ZÁPAS','Vyhraj duel bez jedinej chyby',()=>b1(st.stat.perfect)],
+ ['str5','SÉRIA 5','5 správnych odpovedí za sebou',()=>[Math.min(st.stat.streak,5),5]],
+ ['str15','NEOMYLNÝ','15 správnych odpovedí za sebou',()=>[Math.min(st.stat.streak,15),15]],
+ ['time10','RÝCHLIK','10 správnych v časovke',()=>[Math.min(st.stat.timeBest,10),10]],
+ ['time20','BLESK','20 správnych v časovke',()=>[Math.min(st.stat.timeBest,20),20]],
+ ['train','BEZ CHÝB','Vyprázdni tréning chýb',()=>b1(st.stat.trainClear)],
+ ['all','MARATÓN','Dokonči režim všetky otázky',()=>st.stat.allDone?[1,1]:st.run?[st.run.i,st.run.ids.length]:[0,1]],
+ ['seen','PRIESKUMNÍK','Uvidel si všetky otázky',()=>[QS.filter(q=>st.q[q.id]).length,QS.length]],
+ ['mast50','ŠPRT','50 zvládnutých otázok',()=>[Math.min(mastered(),50),50]],
+ ['mastAll','PRIPRAVENÝ NA SKÚŠKU','Všetky otázky zvládnuté',()=>[Math.min(mastered(),QS.length),QS.length]],
+ ['rich','BOHÁČ','Zarob celkovo 1000 coinov',()=>[Math.min(st.total,1000),1000]],
+ ['shop','ZÁKAZNÍK','Kúp niečo v shope',()=>b1(st.stat.buys)]];
 const ACH_C=50;
 function checkAch(){
   if(!QS.length)return;
-  for(const [id,nm,d,t] of ACH)if(!st.ach[id]&&t()){st.ach[id]=Date.now();st.coins+=ACH_C;st.total+=ACH_C;toast(`ACHIEVEMENT: ${nm}`,`${d} · +${ACH_C} coinov`);coinsUI(true)}
+  for(const [id,nm,d,p] of ACH){if(st.ach[id])continue;const [c,m]=p();if(m>0&&c>=m){st.ach[id]=Date.now();st.coins+=ACH_C;st.total+=ACH_C;toast(`ACHIEVEMENT: ${nm}`,`${d} · +${ACH_C} coinov`);coinsUI(true)}}
 }
 const TQ=[];
 function toast(a,b){TQ.push([a,b]);if(TQ.length===1)nextToast()}
 function nextToast(){if(!TQ.length)return;const [a,b]=TQ[0],el=document.createElement('div');el.className='toast';el.innerHTML=`${esc(a)}<small>${esc(b)}</small>`;document.body.appendChild(el);snd('win');
   setTimeout(()=>{el.remove();TQ.shift();nextToast()},2600)}
 function renderAch(){
-  const n=Object.keys(st.ach).length;
-  $('ach').innerHTML=`<h2>ACHIEVEMENTY ${n}/${ACH.length}</h2><div class="achs">${ACH.map(([id,nm,d])=>`<div class="ac ${st.ach[id]?'on':''}"><b>${st.ach[id]?'★ ':''}${nm}</b><span>${d}</span></div>`).join('')}</div>`;
+  const n=Object.keys(st.ach).length,pct=n/ACH.length*100;
+  const rows=ACH.map(([id,nm,d,p])=>{const on=!!st.ach[id],[c,m]=on?[1,1]:p(),w=m?Math.min(100,c/m*100):0;
+    return {on,w,h:`<div class="ac ${on?'on':''}"><b>${on?'★ ':''}${nm}</b><span>${d}</span><div class="bar sm"><i style="width:${on?100:w}%"></i></div><div class="pc">${on?'HOTOVO · +'+ACH_C:m>1?`${c}/${m}`:'0/1'}</div></div>`}});
+  rows.sort((a,b)=>(b.on-a.on)||(b.w-a.w));
+  $('achv').innerHTML=`<h2>ACHIEVEMENTY ${n}/${ACH.length}</h2><div class="bar"><i style="width:${pct}%"></i></div>
+    <p class="sd">Za každý odomknutý achievement dostaneš +${ACH_C} coinov.</p><div class="achs">${rows.map(r=>r.h).join('')}</div>`;
 }
 
 function pxsvg(m,c){let r='';m.forEach((rw,y)=>[...rw].forEach((ch,x)=>{if(c[ch])r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${c[ch]}"/>`}));
@@ -365,7 +381,7 @@ function bot(i,mood){
   let r='';g.forEach((rw,y)=>rw.forEach((v,x)=>{if(v)r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${v}"/>`}));
   return `<svg viewBox="-1 -1 15 15" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
 }
-const show=id=>{if(id!=='game'){clearInterval(G?.tick);MUS.fast=false}for(const s of ['map','shop','game','res'])$(s).hidden=s!==id;$('shopBtn').textContent=id==='shop'?'MAPA':'SHOP';$('shopBtn').hidden=id==='game';window.scrollTo(0,0)};
+const show=id=>{if(id!=='game'){clearInterval(G?.tick);MUS.fast=false}for(const s of ['map','shop','achv','game','res'])$(s).hidden=s!==id;$('shopBtn').textContent=id==='shop'?'MAPA':'SHOP';$('achBtn').textContent=id==='achv'?'MAPA':'ACHIEVEMENTY';$('shopBtn').hidden=$('achBtn').hidden=id==='game';window.scrollTo(0,0)};
 const pool=()=>QS.filter(q=>!st.topics||st.topics.includes(q.l));
 
 function renderMap(){
@@ -384,7 +400,6 @@ function renderMap(){
   {const n=missed().length;$('trainBtn').innerHTML=`<b>TRÉNING CHÝB</b><span>${n?`${n} otázok na zopakovanie, každú 2× správne`:'Zatiaľ žiadne chyby'}</span>`;$('trainBtn').disabled=!n}
   $('allBtn').innerHTML=`<b>VŠETKY OTÁZKY</b><span>${st.run?`Pokračuj: ${st.run.i}/${st.run.ids.length}`:`${pool().length} otázok po jednej, coiny za každú`}</span>`;
   $('timeBtn').innerHTML=`<b>ČASOVKA ${T_LEN} s</b><span>Rekord ${st.stat.timeBest} · chyba −${T_PEN} s</span>`;
-  renderAch();
   $('sub').textContent=`${pool().length} otázok v hre. Zápas = ${Q_PER} otázok. Správna odpoveď +${C_OK} coinov, séria +${C_STREAK}, výhra nad botom bonus. Coiny minieš v SHOPe.`;
 }
 $('chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;const t=c.dataset.t;
@@ -394,6 +409,7 @@ $('grid').onclick=e=>{const c=e.target.closest('.lv');if(c&&!c.disabled)start(+c
 $('reset').onclick=()=>{const b=$('reset');if(b.dataset.c){
     for(const k of Object.keys(st))delete st[k];norm(st);save();skin();renderMap();b.textContent='RESET';delete b.dataset.c}
   else{b.textContent='NAOZAJ? VŠETKO SA ZMAŽE';b.dataset.c=1;setTimeout(()=>{b.textContent='RESET';delete b.dataset.c},3000)}};
+$('achBtn').onclick=()=>{if(!$('achv').hidden){renderMap();show('map')}else{renderAch();show('achv')}};
 $('shopBtn').onclick=()=>{if(!$('shop').hidden){renderMap();show('map')}else{renderShop();show('shop')}};
 
 // ---- SHOP ----
