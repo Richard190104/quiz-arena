@@ -24,4 +24,4 @@ python3 -m http.server 8000
 
 ## Dáta
 
-`qs.json` je vygenerovaný z Google tabuľky „Zadané otázky“ (záložka *otázky*): duplikáty a otázky „mimo témy“ sú vyradené.
+`qs.json` obsahuje iba zelené (vybrané, očíslované) otázky z Google tabuľky „Zadané otázky“ (záložka *otázky*, stĺpec Poznámka je číslo).
