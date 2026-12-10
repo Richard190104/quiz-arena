@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kvízová aréna</title>
+<meta name="claude:search" content="Arkádová kvízová hra na učenie sa zo zadaných otázok, v ktorej hráč súperí s desiatimi pixelovými botmi. Za správne odpovede sa zbierajú coiny, za ktoré sa v shope kupujú power-upy, trvalé vylepšenia, avatary, témy automatu a 8-bit zvuky. Porazením bota sa odomkne ďalšia úroveň.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arkádový automat — hlučný, ale čitateľný
+   IDEA: obrazovka herného automatu: HUD s coinmi, výber súpera, duel P1 vs CPU, shop
+   PICTURE: desať pixelových robotov, každý silnejší a výraznejšie vybavený
+   COLOUR and TYPE: noc #120e24, magenta P1, tyrkys CPU, zlatý coin; Press Start 2P + VT323
+   LAYOUT: HUD hore → mriežka súperov / shop → duel → výsledková obrazovka */
+:root{color-scheme:dark;--bg:#120e24;--pan:#1d1838;--line:#3a3366;--ink:#f3f0ff;--mut:#9f97cf;--p1:#ff3ea5;--p1d:#8a1458;--cpu:#3ef0ff;--coin:#ffd23d;--ok:#4dff9a;--bad:#ff5a4d;--bink:#fff}
+:root[data-skin=gb]{--bg:#0f380f;--pan:#1f4a1f;--line:#306230;--ink:#e0f8d0;--mut:#8bac0f;--p1:#9bbc0f;--p1d:#306230;--cpu:#c4f06a;--coin:#e0f8d0;--ok:#c4f06a;--bad:#ff7a5c;--bink:#0f380f}
+:root[data-skin=amber]{--bg:#140b00;--pan:#221400;--line:#4a2e00;--ink:#ffcc66;--mut:#b07a1e;--p1:#ff9500;--p1d:#7a4700;--cpu:#ffe29a;--coin:#ffd23d;--ok:#d4ff6a;--bad:#ff5a3c;--bink:#140b00}
+:root[data-skin=vapor]{--bg:#25104a;--pan:#341a63;--line:#5a3a94;--ink:#fdf2ff;--mut:#c9a6ef;--p1:#ff71ce;--p1d:#9a2c7a;--cpu:#01cdfe;--coin:#fffb96;--ok:#05ffa1;--bad:#ff5a7a;--bink:#25104a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:24px/1.15 VT323,ui-monospace,monospace;overflow-x:clip;min-height:100vh}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);z-index:9}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--coin);outline-offset:3px}
+.wrap{max-width:1000px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px)}
+.px,.btn{font-family:"Press Start 2P",monospace}
+.btn{font-size:13px;min-height:50px;padding:0 20px;border:0;background:var(--p1);color:var(--bink);box-shadow:0 5px 0 var(--p1d);position:relative;top:0}
+.btn:active{top:4px;box-shadow:0 1px 0 var(--p1d)}
+.btn.sec{background:var(--pan);box-shadow:0 5px 0 #0006;border:2px solid var(--line);color:var(--ink)}
+.btn:disabled{opacity:.35;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<style>
+.hud{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:3px dashed var(--line);margin-bottom:20px}
+.hud h1{font-size:clamp(16px,3.4vw,28px);margin:0;line-height:1.3;color:var(--coin);text-shadow:3px 3px 0 var(--p1)}
+.hud .r{display:flex;gap:14px;align-items:center;font-size:12px;flex-wrap:wrap}
+.coins{display:flex;align-items:center;gap:8px;color:var(--coin)}
+.coins svg{width:22px;height:22px}
+.coins b{font-size:16px;font-weight:400}
+.coins.bump{animation:bump .35s}
+@keyframes bump{40%{transform:scale(1.25)}}
+.hud .btn{min-height:42px;font-size:11px;padding:0 14px}
+#sub{color:var(--mut);margin:0 0 14px;font-size:22px}
+.sync{font-size:9px;color:var(--mut)}
+</style>
+<header class="hud">
+  <h1 class="px">KVÍZOVÁ ARÉNA</h1>
+  <div class="r px"><span id="beatL">BOTI 0/10</span><span class="coins" id="coinBox"><svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#b8860b" d="M2 0h4v1h1v1h1v4H7v1H6v1H2V7H1V6H0V2h1V1h1z"/><path fill="#ffd23d" d="M2 1h4v1h1v4H6v1H2V6H1V2h1z"/><path fill="#fff6b0" d="M2 2h1v3H2z"/></svg><b id="coins">00000</b></span><span id="sync" class="sync"></span><button class="btn sec" id="accBtn" hidden>PRIHLÁSIŤ</button><button class="btn" id="shopBtn">SHOP</button></div>
+</header>
+
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.chip{font-size:20px;min-height:40px;padding:0 12px;border:2px solid var(--line);background:none;color:var(--mut)}
+.chip[aria-pressed=true]{border-color:var(--cpu);color:var(--cpu);background:color-mix(in srgb,var(--cpu) 8%,transparent)}
+.chip small{opacity:.6;margin-left:6px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.lv{position:relative;text-align:left;border:3px solid var(--line);background:var(--pan);padding:12px;display:grid;gap:6px;transition:transform .12s}
+.lv:not(:disabled):hover{transform:translateY(-3px);border-color:var(--mut)}
+.lv svg{width:100%;height:104px}
+.lv .n{font-family:"Press Start 2P",monospace;font-size:10px;color:var(--mut)}
+.lv .nm{font-family:"Press Start 2P",monospace;font-size:13px;line-height:1.4}
+.lv .tag{position:absolute;top:8px;right:8px;font-family:"Press Start 2P",monospace;font-size:9px;padding:5px 6px;background:var(--bg)}
+.lv.won .tag{color:var(--ok)}
+.lv.next{border-color:var(--p1);box-shadow:0 0 0 3px color-mix(in srgb,var(--p1) 25%,transparent),0 0 24px color-mix(in srgb,var(--p1) 35%,transparent)}
+.lv.next .tag{color:var(--p1);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.lv:disabled{cursor:default}
+.lv:disabled svg{filter:grayscale(1) brightness(.45)}
+.lv:disabled .nm{opacity:.4}
+.foot{margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--mut);font-size:20px}
+.foot .sp{flex:1}
+.lb{margin-top:26px;border-top:3px dashed var(--line);padding-top:16px}
+.lb h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:14px;color:var(--coin);margin:0 0 10px}
+.lb table{width:100%;border-collapse:collapse;font-size:22px}
+.lb td,.lb th{padding:6px 8px;border-bottom:2px solid var(--line);text-align:left}
+.lb th{font-family:"Press Start 2P",monospace;font-size:9px;font-weight:400;color:var(--mut)}
+.lb .n{text-align:right;white-space:nowrap}
+.lb tr.me td{color:var(--p1)}
+</style>
+<section id="map" hidden>
+  <p id="sub">Načítavam otázky…</p>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+  <div class="foot"><span id="stat"></span><span class="sp"></span><button class="btn sec" id="reset">RESET</button></div>
+  <div class="lb" id="lb" hidden></div>
+</section>
+
+<style>
+.shop h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:14px;color:var(--coin);margin:22px 0 4px}
+.shop h2:first-child{margin-top:0}
+.shop .sd{color:var(--mut);font-size:20px;margin:0 0 12px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.it{border:3px solid var(--line);background:var(--pan);padding:12px;display:grid;gap:8px;align-content:start}
+.it .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.it .nm{font-family:"Press Start 2P",monospace;font-size:11px;line-height:1.5}
+.it .own{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--cpu);white-space:nowrap}
+.it p{margin:0;font-size:21px;color:var(--mut);line-height:1.05}
+.it .pv{height:72px;display:flex;gap:6px;align-items:center}
+.it .pv svg{height:72px;width:72px}
+.it .pv i{flex:1;height:44px;border:2px solid #0004}
+.it .btn{min-height:42px;font-size:10px;padding:0 10px;margin-top:4px}
+.it.on{border-color:var(--cpu)}
+.lvp{display:flex;gap:4px}.lvp i{width:18px;height:8px;background:var(--line)}.lvp i.f{background:var(--coin)}
+</style>
+<section id="shop" hidden class="shop"></section>
+
+<style>
+.acc{max-width:520px}
+.acc h2{font-family:"Press Start 2P",monospace;font-weight:400;font-size:16px;color:var(--coin);margin:0 0 12px}
+.acc p{color:var(--mut);margin:0 0 16px}
+.acc form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.acc input{flex:1 1 220px;min-height:50px;padding:0 12px;font:22px VT323,monospace;background:var(--bg);color:var(--ink);border:3px solid var(--line)}
+.acc input:focus{outline:none;border-color:var(--cpu)}
+.acc .msg{color:var(--cpu);min-height:26px}
+</style>
+<section id="acc" hidden class="acc"></section>
+
+<style>
+.board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;border:3px solid var(--line);background:var(--pan);padding:10px 14px;margin-bottom:16px}
+.pl{display:flex;align-items:center;gap:10px;font-family:"Press Start 2P",monospace;font-size:11px}
+.pl.r{justify-content:flex-end;text-align:right}
+.pl svg{width:56px;height:56px;flex:none}
+.pl .s{font-size:clamp(22px,4vw,34px)}
+.pl.me{color:var(--p1)}.pl.r{color:var(--cpu)}
+.mid{text-align:center;font-family:"Press Start 2P",monospace;font-size:10px;color:var(--mut);line-height:1.8}
+.mid b{display:block;font-size:13px;color:var(--ink);font-weight:400}
+.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;color:var(--mut);font-size:20px;margin-bottom:6px}
+.qq{font-size:clamp(28px,3.4vw,36px);line-height:1.1;margin:0 0 4px}
+.hint{color:var(--coin);font-size:22px;min-height:26px;margin-bottom:8px}
+.opts{display:grid;gap:10px}
+.op{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;text-align:left;min-height:56px;padding:8px 12px;border:3px solid var(--line);background:var(--bg);font-size:24px;line-height:1.1}
+.op:not(:disabled):hover{border-color:var(--mut)}
+.op .k{width:36px;height:36px;display:grid;place-items:center;background:var(--pan);font-family:"Press Start 2P",monospace;font-size:12px}
+.op.sel{border-color:var(--p1)}.op.sel .k{background:var(--p1);color:var(--bink)}
+.op.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--bg))}.op.ok .k{background:var(--ok);color:#06210f}
+.op.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--bg))}.op.no .k{background:var(--bad);color:#fff}
+.op.gone{opacity:.25;text-decoration:line-through}
+.op:disabled{cursor:default}
+.op .bt{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--cpu);white-space:nowrap}
+.pws{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding-top:12px;border-top:2px dashed var(--line)}
+.pws .l{font-family:"Press Start 2P",monospace;font-size:9px;color:var(--mut);margin-right:4px}
+.pw{font-family:"Press Start 2P",monospace;font-size:9px;min-height:40px;padding:0 10px;border:2px solid var(--coin);background:none;color:var(--coin)}
+.pw b{font-weight:400;margin-left:6px;color:var(--ink)}
+.pw.act{background:var(--coin);color:var(--bg)}.pw.act b{color:var(--bg)}
+.pw:disabled{opacity:.3;cursor:default}
+.act{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap}
+.bs{color:var(--mut);font-size:22px}
+.bs.done{color:var(--cpu)}
+.bs .y{color:var(--coin)}
+.pop{position:fixed;font-family:"Press Start 2P",monospace;font-size:16px;color:var(--coin);text-shadow:2px 2px 0 #0008;pointer-events:none;animation:pop 1s forwards;z-index:10}
+@keyframes pop{to{transform:translateY(-60px);opacity:0}}
+@media(max-width:600px){.board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;order:-1}.pl svg{width:42px;height:42px}}
+</style>
+<section id="game" hidden>
+  <div class="board">
+    <div class="pl me"><span id="meIc">P1</span><span class="s" id="sMe">0</span></div>
+    <div class="mid"><b id="qn"></b><span id="qlv"></span></div>
+    <div class="pl r"><span class="s" id="sBot">0</span><span id="bNm"></span><span id="bIc"></span></div>
+  </div>
+  <div class="meta"><span id="qt"></span><button class="chip" id="quit">VZDAŤ SA</button></div>
+  <p class="qq" id="qq"></p>
+  <div class="hint" id="hint"></div>
+  <div class="opts" id="opts"></div>
+  <div class="act"><span class="bs" id="bs"></span><button class="btn" id="go" disabled>POTVRDIŤ</button></div>
+  <div class="pws" id="pws"></div>
+</section>
+
+<style>
+.res{text-align:center;padding:6px 0}
+.res svg{width:150px;height:150px}
+.res h2{font-family:"Press Start 2P",monospace;font-size:clamp(18px,4vw,32px);line-height:1.4;margin:12px 0;font-weight:400}
+.res h2.w{color:var(--coin);text-shadow:3px 3px 0 var(--p1)}.res h2.l{color:var(--bad)}
+.res .sc{font-family:"Press Start 2P",monospace;font-size:14px;color:var(--mut);line-height:2}
+.res .sc b{color:var(--ink);font-weight:400}.res .sc .y{color:var(--coin)}
+.rb{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:22px 0}
+.miss{border-top:3px dashed var(--line);margin-top:8px;padding-top:14px}
+.miss h3{font-family:"Press Start 2P",monospace;font-size:13px;font-weight:400;margin:0 0 10px;color:var(--coin)}
+.mi{padding:10px 0;border-bottom:2px solid var(--line)}
+.mi p{margin:0 0 4px}
+.mi span{color:var(--ok)}
+</style>
+<section id="res" hidden>
+  <div class="res"><div id="rIc"></div><h2 id="rH"></h2><div class="sc" id="rS"></div>
+    <div class="rb" id="rB"></div></div>
+  <div class="miss" id="miss"></div>
+</section>
+
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// [meno, pravdepodobnosť správnej odpovede (null = náhodne), farba]
+const BOTS=[
+ ['ŠUM',null,'#8a8fa8'],['BZUČO',.38,'#5fd49a'],['KOCKA',.48,'#4fb8ff'],['PIXEL',.56,'#ffb43d'],['TURBO',.64,'#ff7a3d'],
+ ['SIGMA',.72,'#5b7bff'],['DELTA',.79,'#a36bff'],['NEXUS',.85,'#ff4f9a'],['ORÁKULUM',.9,'#3ef0ff'],['OMEGA',.95,'#ff3b3b']];
+const Q_PER=10,C_OK=10,C_STREAK=5,C_WIN=25,PW_MAX=2;
+const PW=[
+ {id:'fifty',nm:'50/50',p:40,d:'Odstráni polovicu nesprávnych možností.'},
+ {id:'swap',nm:'VÝMENA',p:30,d:'Vymení otázku za inú. Bot dostane tiež novú.'},
+ {id:'sab',nm:'SABOTÁŽ',p:70,d:'Bot na túto otázku odpovie úplne náhodne.'},
+ {id:'spy',nm:'ŠPIÓN',p:60,d:'Ukáže odpoveď bota ešte pred tvojou.'},
+ {id:'second',nm:'DRUHÁ ŠANCA',p:80,d:'Pri chybe skúsiš znova. Bod dostaneš, coiny nie.'},
+ {id:'dbl',nm:'×2 COINY',p:50,d:'Dvojnásobné coiny na ďalšie 3 otázky.'}];
+const UP=[
+ {id:'magnet',nm:'MAGNET',lv:[150,300,600],d:l=>`+${2*Math.max(l,1)} coiny navyše za každú správnu odpoveď${l>1?' (ďalšia úroveň)':''}.`},
+ {id:'streak',nm:'SÉRIOVÝ HRÁČ',lv:[200],d:()=>'Bonus za sériu sa ráta už od 2 správnych v rade.'},
+ {id:'kit',nm:'ŠTARTOVACIA VÝBAVA',lv:[400],d:()=>'Jedno 50/50 zadarmo do každého zápasu.'}];
+const AV=[
+ {id:'cat',nm:'MAČKA',p:100,c:{X:'#ff9f43',D:'#120e24',P:'#ff6b9a'},m:['.X.....X.','.XX...XX.','.XXXXXXX.','XXXXXXXXX','XXDXXXDXX','XXXXXXXXX','XXXXPXXXX','.XXXXXXX.','..XXXXX..']},
+ {id:'ghost',nm:'DUCH',p:150,c:{X:'#e9ecff',D:'#120e24',W:'#3ef0ff'},m:['...XXX...','..XXXXX..','.XXXXXXX.','.XWDXWDX.','.XXXXXXX.','.XXXXXXX.','.XXXXXXX.','.XXXXXXX.','.X.X.X.X.']},
+ {id:'slime',nm:'SLIZ',p:200,c:{X:'#4dff9a',D:'#120e24',W:'#fff',H:'#b8ffd6'},m:['.........','....X....','...XHX...','..XHXXX..','.XXXXXXX.','.XWDXWDX.','XXXXXXXXX','XXXXXXXXX','.XXXXXXX.']},
+ {id:'astro',nm:'KOZMONAUT',p:300,c:{X:'#f3f0ff',G:'#3ef0ff',W:'#fff',R:'#ff3ea5'},m:['..XXXXX..','.XXXXXXX.','XXGGGGGXX','XXGWGGGXX','XXGGGGGXX','.XXXXXXX.','..XRXRX..','.XXXXXXX.','.XX...XX.']}];
+const TH=[
+ {id:'arcade',nm:'ARKÁDA',p:0,sw:['#120e24','#ff3ea5','#3ef0ff','#ffd23d']},
+ {id:'gb',nm:'GAME BOY',p:200,sw:['#0f380f','#306230','#8bac0f','#e0f8d0']},
+ {id:'amber',nm:'CRT JANTÁR',p:200,sw:['#140b00','#4a2e00','#ff9500','#ffcc66']},
+ {id:'vapor',nm:'VAPORWAVE',p:200,sw:['#25104a','#ff71ce','#01cdfe','#fffb96']}];
+
+const norm=o=>{o.beaten??=[];o.topics??=null;o.q??={};o.coins??=0;o.total??=o.coins;o.inv??={};o.up??={};
+  o.cos??={own:['arcade'],av:null,theme:'arcade',sound:false};return o};
+const st=norm((()=>{try{return JSON.parse(localStorage.getItem('arena.v1'))||{}}catch(e){return{}}})());
+const localSave=()=>{try{localStorage.setItem('arena.v1',JSON.stringify(st))}catch(e){}};
+const save=()=>{localSave();cloudPush()};
+// ---- CLOUD (Supabase) ----
+const CFG=window.QA_CONFIG||{};
+const SB=CFG.url&&CFG.key&&window.supabase?window.supabase.createClient(CFG.url,CFG.key):null;
+let ME=null,NAME='',pushT=null,syncing=false;
+const setSync=t=>{$('sync').textContent=t};
+function cloudPush(){
+  if(!SB||!ME||syncing)return;
+  clearTimeout(pushT);setSync('UKLADÁM…');
+  pushT=setTimeout(async()=>{
+    const {error}=await SB.from('players').upsert({id:ME.id,name:NAME,state:st,coins:st.coins,total:st.total,beaten:st.beaten.length,updated_at:new Date().toISOString()});
+    setSync(error?'CHYBA SYNC':'ULOŽENÉ');
+  },1200);
+}
+let QS=[],LECT=[],G=null,AC=null;
+const pad=n=>String(n).padStart(5,'0');
+const coinsUI=bump=>{$('coins').textContent=pad(st.coins);if(bump){const b=$('coinBox');b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump')}};
+const skin=()=>{document.documentElement.dataset.skin=st.cos.theme};
+const owns=id=>st.cos.own.includes(id);
+
+function snd(t){
+  if(!st.cos.sound)return;
+  try{AC??=new (window.AudioContext||window.webkitAudioContext)();
+    const s={ok:[[660,.08],[990,.12]],no:[[200,.12],[150,.22]],win:[[523,.12],[659,.12],[784,.12],[1047,.35]],lose:[[392,.18],[330,.18],[262,.4]],buy:[[880,.06],[1320,.1]],pw:[[440,.06],[880,.1]]}[t];
+    let at=AC.currentTime;for(const [f,d] of s){const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=f;
+      g.gain.setValueAtTime(.05,at);g.gain.exponentialRampToValueAtTime(.001,at+d);o.connect(g).connect(AC.destination);o.start(at);o.stop(at+d);at+=d}}catch(e){}
+}
+function pxsvg(m,c){let r='';m.forEach((rw,y)=>[...rw].forEach((ch,x)=>{if(c[ch])r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${c[ch]}"/>`}));
+  return `<svg viewBox="-1 -1 ${m[0].length+2} ${m.length+2}" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`}
+const avatar=()=>{const a=AV.find(a=>a.id===st.cos.av);return a?pxsvg(a.m,a.c):'P1'};
+
+// pixelový robot 13×13
+function bot(i,mood){
+  const c=BOTS[i][2],g=Array.from({length:13},()=>Array(13).fill(''));
+  const set=(x,y,v)=>{if(g[y]&&x>=0&&x<13)g[y][x]=v},row=(x1,x2,y,v)=>{for(let x=x1;x<=x2;x++)set(x,y,v)};
+  const D='#0b0918',F='#e9ecff',L='#ffffff';
+  if(i===9){row(3,9,1,'#ffd23d');[3,6,9].forEach(x=>set(x,0,'#ffd23d'));set(6,1,'#ff3b3b')}
+  else{const n=Math.min(3,1+Math.floor(i/3)),xs=n===1?[6]:n===2?[4,8]:[3,6,9];xs.forEach(x=>{set(x,0,i>=6?'#ffd23d':c);set(x,1,D)})}
+  for(let y=2;y<=9;y++)row(2,10,y,c);
+  for(let y=3;y<=8;y++)row(3,9,y,F);
+  [4,5,6].forEach(y=>{set(1,y,c);set(11,y,c)});
+  if(i>=6)[4,5].forEach(y=>{set(0,y,c);set(12,y,c)});
+  if(i===0){set(4,4,D);set(4,5,D);set(8,5,D)}
+  else if(i<5){[[4,4],[5,4],[4,5],[5,5],[7,4],[8,4],[7,5],[8,5]].forEach(([x,y])=>set(x,y,D));set(4,4,L);set(7,4,L)}
+  else{row(3,9,4,D);row(3,9,5,D);const e=i===9?'#ff3b3b':'#3ef0ff';if(i<8){set(4,4,e);set(8,4,e)}else row(4,8,5,e)}
+  if(mood==='happy'){set(4,6,D);set(8,6,D);row(5,7,7,D)}
+  else if(mood==='sad'){row(5,7,6,D);set(4,7,D);set(8,7,D)}
+  else row(i<3?5:4,i<3?7:8,7,D);
+  row(5,7,10,D);row(3,9,11,c);row(5,7,11,i>=5?'#ffd23d':F);set(3,12,c);set(4,12,c);set(8,12,c);set(9,12,c);
+  let r='';g.forEach((rw,y)=>rw.forEach((v,x)=>{if(v)r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${v}"/>`}));
+  return `<svg viewBox="-1 -1 15 15" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+const show=id=>{for(const s of ['map','shop','acc','game','res'])$(s).hidden=s!==id;$('shopBtn').textContent=id==='shop'?'MAPA':'SHOP';$('shopBtn').hidden=id==='game';$('accBtn').hidden=!SB||id==='game';window.scrollTo(0,0)};
+const pool=()=>QS.filter(q=>!st.topics||st.topics.includes(q.l));
+
+function renderMap(){
+  $('beatL').textContent=`BOTI ${st.beaten.length}/10`;coinsUI();
+  const all=!st.topics;
+  $('chips').innerHTML=`<button class="chip" data-t="*" aria-pressed="${all}">Všetky témy<small>${QS.length}</small></button>`+
+    LECT.map(l=>`<button class="chip" data-t="${esc(l)}" aria-pressed="${!all&&st.topics.includes(l)}">${esc(l)}<small>${QS.filter(q=>q.l===l).length}</small></button>`).join('');
+  $('grid').innerHTML=BOTS.map((B,i)=>{
+    const won=st.beaten.includes(i),open=i===0||st.beaten.includes(i-1),nx=open&&!won;
+    return `<button class="lv ${won?'won':''} ${nx?'next':''}" data-l="${i}" ${open?'':'disabled'}>${bot(i,won?'sad':'')}
+      <span class="tag">${won?'K.O.':open?'PLAY':'LOCK'}</span>
+      <span class="n">LEVEL ${i+1}</span><span class="nm">${B[0]}</span></button>`}).join('');
+  const seen=Object.keys(st.q).length,mast=Object.values(st.q).filter(v=>v[1]>0&&v[1]>=v[0]-v[1]).length;
+  $('stat').textContent=`Videné otázky: ${seen}/${QS.length} · zvládnuté: ${mast}`;
+  loadLb();
+  $('sub').textContent=`${pool().length} otázok v hre. Zápas = ${Q_PER} otázok. Správna odpoveď +${C_OK} coinov, séria +${C_STREAK}, výhra nad botom bonus. Coiny minieš v SHOPe.`;
+}
+$('chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;const t=c.dataset.t;
+  if(t==='*')st.topics=null;else{let s=st.topics?[...st.topics]:[];s=s.includes(t)?s.filter(x=>x!==t):[...s,t];st.topics=s.length&&s.length<LECT.length?s:null}
+  save();renderMap()};
+$('grid').onclick=e=>{const c=e.target.closest('.lv');if(c&&!c.disabled)start(+c.dataset.l)};
+$('reset').onclick=()=>{const b=$('reset');if(b.dataset.c){
+    for(const k of Object.keys(st))delete st[k];norm(st);save();skin();renderMap();b.textContent='RESET';delete b.dataset.c}
+  else{b.textContent='NAOZAJ? VŠETKO SA ZMAŽE';b.dataset.c=1;setTimeout(()=>{b.textContent='RESET';delete b.dataset.c},3000)}};
+$('shopBtn').onclick=()=>{if(!$('shop').hidden){renderMap();show('map')}else{renderShop();show('shop')}};
+
+// ---- SHOP ----
+const buyBtn=(p,key,lab)=>`<button class="btn" data-b="${key}" ${st.coins<p?'disabled':''}>${lab||'KÚPIŤ'} · ${p}</button>`;
+function renderShop(){
+  coinsUI();
+  const pw=PW.map(x=>`<div class="it"><div class="h"><span class="nm">${x.nm}</span><span class="own">MÁŠ ${st.inv[x.id]||0}</span></div><p>${x.d}</p>${buyBtn(x.p,'pw:'+x.id)}</div>`).join('');
+  const up=UP.map(x=>{const l=st.up[x.id]||0,max=x.lv.length,full=l>=max;
+    return `<div class="it ${l?'on':''}"><div class="h"><span class="nm">${x.nm}</span><span class="lvp">${x.lv.map((_,k)=>`<i class="${k<l?'f':''}"></i>`).join('')}</span></div>
+      <p>${x.d(full?l:l+1)}</p>${full?'<button class="btn sec" disabled>MAX</button>':buyBtn(x.lv[l],'up:'+x.id,max>1?`ÚROVEŇ ${l+1}`:'KÚPIŤ')}</div>`}).join('');
+  const cosBtn=(id,p,on,kind)=>owns(id)?(on?'<button class="btn sec" disabled>POUŽÍVAŠ</button>':`<button class="btn sec" data-b="eq:${kind}:${id}">POUŽIŤ</button>`):buyBtn(p,`cs:${kind}:${id}`);
+  const av=`<div class="it ${!st.cos.av?'on':''}"><div class="h"><span class="nm">BEZ AVATARA</span></div><div class="pv px" style="font-size:20px;color:var(--p1)">P1</div>${!st.cos.av?'<button class="btn sec" disabled>POUŽÍVAŠ</button>':'<button class="btn sec" data-b="eq:av:">POUŽIŤ</button>'}</div>`+
+    AV.map(a=>`<div class="it ${st.cos.av===a.id?'on':''}"><div class="h"><span class="nm">${a.nm}</span></div><div class="pv">${pxsvg(a.m,a.c)}</div>${cosBtn(a.id,a.p,st.cos.av===a.id,'av')}</div>`).join('');
+  const th=TH.map(t=>`<div class="it ${st.cos.theme===t.id?'on':''}"><div class="h"><span class="nm">${t.nm}</span></div><div class="pv">${t.sw.map(c=>`<i style="background:${c}"></i>`).join('')}</div>${cosBtn(t.id,t.p,st.cos.theme===t.id,'th')}</div>`).join('');
+  const sd=`<div class="it ${st.cos.sound?'on':''}"><div class="h"><span class="nm">8-BIT ZVUKY</span></div><p>Pípnutie pri odpovedi, zvuk pri nákupe a fanfára pri výhre.</p>${owns('snd')?`<button class="btn sec" data-b="snd">${st.cos.sound?'VYPNÚŤ':'ZAPNÚŤ'}</button>`:buyBtn(100,'cs:snd:snd')}</div>`;
+  $('shop').innerHTML=`<h2>POWER-UPY</h2><p class="sd">Jednorazové, použiješ ich počas zápasu. Max ${PW_MAX} na zápas.</p><div class="items">${pw}</div>
+    <h2>TRVALÉ VYLEPŠENIA</h2><p class="sd">Kúpiš raz, platia v každom zápase.</p><div class="items">${up}</div>
+    <h2>AVATARY</h2><div class="items">${av}</div>
+    <h2>TÉMY AUTOMATU</h2><div class="items">${th}</div>
+    <h2>ZVUK</h2><div class="items">${sd}</div>`;
+}
+$('shop').onclick=e=>{
+  const b=e.target.closest('[data-b]');if(!b||b.disabled)return;const [k,a,c]=b.dataset.b.split(':');
+  const pay=p=>{if(st.coins<p)return false;st.coins-=p;return true};
+  if(k==='pw'){const x=PW.find(x=>x.id===a);if(pay(x.p))st.inv[a]=(st.inv[a]||0)+1;else return}
+  else if(k==='up'){const x=UP.find(x=>x.id===a),l=st.up[a]||0;if(l<x.lv.length&&pay(x.lv[l]))st.up[a]=l+1;else return}
+  else if(k==='cs'){const p=a==='av'?AV.find(x=>x.id===c).p:a==='th'?TH.find(x=>x.id===c).p:100;if(owns(c)||!pay(p))return;st.cos.own.push(c);
+    if(a==='av')st.cos.av=c;if(a==='th')st.cos.theme=c;if(a==='snd')st.cos.sound=true}
+  else if(k==='eq'){if(a==='av')st.cos.av=c||null;if(a==='th')st.cos.theme=c}
+  else if(k==='snd'){st.cos.sound=!st.cos.sound}
+  save();skin();if(k!=='eq')snd('buy');renderShop();
+};
+
+// ---- HRA ----
+function pick(n,ex){
+  const p=pool().filter(q=>!ex.has(q.id));
+  const w=p.map(q=>{const s=st.q[q.id];return !s?3:s[1]<s[0]-s[1]+1?4:1});
+  const out=[];
+  while(out.length<n&&p.length){let t=Math.random()*w.reduce((a,b)=>a+b,0),k=0;while((t-=w[k])>0)k++;out.push(p[k]);p.splice(k,1);w.splice(k,1)}
+  return out;
+}
+function start(lv){
+  const qs=pick(Q_PER,new Set());if(!qs.length)return;
+  G={lv,qs,used:new Set(qs.map(q=>q.id)),i:0,me:0,bot:0,miss:[],sd:false,streak:0,earned:0,pwUsed:0,free:st.up.kit?1:0,dbl:0};
+  $('bNm').textContent=BOTS[lv][0];$('bIc').innerHTML=bot(lv);$('meIc').innerHTML=avatar();
+  $('qlv').textContent=`LEVEL ${lv+1}`;$('sMe').textContent=0;$('sBot').textContent=0;
+  show('game');ask();
+}
+function botAnswer(q,rand){
+  const p=rand?null:BOTS[G.lv][1],n=q.o.length,corr=new Set(q.a),k=q.a.length;
+  const rnd=()=>[...Array(n).keys()].sort(()=>Math.random()-.5).slice(0,k).sort();
+  if(p===null)return rnd();
+  if(Math.random()<p)return [...q.a];
+  let r;do r=rnd();while(r.every(x=>corr.has(x)));return r;
+}
+function ask(){
+  const q=G.qs[G.i];G.sel=new Set();G.done=false;G.ba=botAnswer(q);G.q={};
+  $('qn').textContent=G.sd?'ROZSTREL':`OTÁZKA ${G.i+1}/${Q_PER}`;
+  $('qt').textContent=q.l;$('qq').textContent=q.q;
+  $('hint').textContent=q.a.length>1?`» Vyber ${q.a.length} správne odpovede`:'';
+  $('opts').innerHTML=q.o.map((o,j)=>`<button class="op" data-j="${j}"><span class="k">${String.fromCharCode(65+j)}</span><span>${esc(o)}</span><span class="bt"></span></button>`).join('');
+  $('go').textContent='POTVRDIŤ';$('go').disabled=true;
+  $('bs').className='bs';$('bs').textContent=`${BOTS[G.lv][0]} premýšľa…`;
+  const t=Math.max(1200,(5200-G.lv*380)*(0.6+Math.random()*0.8));
+  clearTimeout(G.tm);G.tm=setTimeout(()=>{if(!G.done){$('bs').className='bs done';$('bs').textContent=`${BOTS[G.lv][0]} už odpovedal`}},t);
+  renderPw();
+}
+function renderPw(){
+  const left=PW_MAX-G.pwUsed;
+  $('pws').innerHTML=`<span class="l">POWER-UPY ${left}/${PW_MAX}</span>`+PW.map(x=>{
+    const n=(st.inv[x.id]||0)+(x.id==='fifty'?G.free:0),on=G.q[x.id]||(x.id==='dbl'&&G.dbl>0);
+    const dis=G.done||!n||left<=0||G.q[x.id]||(x.id==='dbl'&&G.dbl>0);
+    return `<button class="pw ${on?'act':''}" data-p="${x.id}" title="${esc(x.d)}" ${dis?'disabled':''}>${x.nm}<b>${n}</b></button>`}).join('');
+}
+function usePw(id){
+  if(G.done||G.pwUsed>=PW_MAX||G.q[id])return;
+  if(id==='fifty'&&G.free>0)G.free--;else{if(!(st.inv[id]>0))return;st.inv[id]--}
+  G.pwUsed++;G.q[id]=true;save();snd('pw');
+  const q=G.qs[G.i],ops=[...document.querySelectorAll('.op')];
+  if(id==='fifty'){const wr=ops.filter(b=>!q.a.includes(+b.dataset.j)&&!b.disabled).sort(()=>Math.random()-.5);
+    wr.slice(0,Math.max(1,Math.floor(wr.length/2))).forEach(b=>{b.classList.add('gone');b.classList.remove('sel');b.disabled=true;G.sel.delete(+b.dataset.j)});
+    $('go').disabled=G.sel.size!==q.a.length}
+  if(id==='swap'){const n=pick(1,G.used);if(n.length){G.used.add(n[0].id);G.qs[G.i]=n[0];ask();G.q={swap:true};renderPw();return}}
+  if(id==='sab'){G.ba=botAnswer(q,true);$('bs').innerHTML=`<span class="y">SABOTÁŽ!</span> ${esc(BOTS[G.lv][0])} tipuje naslepo`}
+  if(id==='spy')ops.forEach(b=>{if(G.ba.includes(+b.dataset.j))b.querySelector('.bt').textContent='◄ CPU'});
+  if(id==='second')$('hint').textContent=($('hint').textContent?$('hint').textContent+' · ':'')+'Druhá šanca aktívna';
+  if(id==='dbl')G.dbl=3;
+  if(id==='spy'&&G.q.sab)ops.forEach(b=>b.querySelector('.bt').textContent=G.ba.includes(+b.dataset.j)?'◄ CPU':'');
+  if(id==='sab'&&G.q.spy)ops.forEach(b=>b.querySelector('.bt').textContent=G.ba.includes(+b.dataset.j)?'◄ CPU':'');
+  renderPw();
+}
+$('pws').onclick=e=>{const b=e.target.closest('.pw');if(b&&!b.disabled)usePw(b.dataset.p)};
+function toggle(j){
+  if(G.done)return;const q=G.qs[G.i],b=document.querySelector(`.op[data-j="${j}"]`);if(!b||b.disabled)return;
+  if(q.a.length===1)G.sel=new Set([j]);else{G.sel.has(j)?G.sel.delete(j):G.sel.size<q.a.length&&G.sel.add(j)}
+  document.querySelectorAll('.op').forEach(b=>b.classList.toggle('sel',G.sel.has(+b.dataset.j)));
+  $('go').disabled=G.sel.size!==q.a.length;
+  if(q.a.length===1)submit();
+}
+function pop(txt,el){
+  const r=el.getBoundingClientRect(),p=document.createElement('div');p.className='pop';p.textContent=txt;
+  p.style.left=Math.min(innerWidth-120,r.right-110)+'px';p.style.top=(r.top+r.height/2-10)+'px';
+  document.body.appendChild(p);setTimeout(()=>p.remove(),1000);
+}
+function submit(){
+  const q=G.qs[G.i],corr=new Set(q.a),meOk=G.sel.size===corr.size&&[...G.sel].every(x=>corr.has(x));
+  if(!meOk&&G.q.second&&!G.q.retry){
+    G.q.retry=true;snd('no');
+    document.querySelectorAll('.op').forEach(b=>{const j=+b.dataset.j;if(G.sel.has(j)&&!corr.has(j)){b.classList.add('no');b.disabled=true}b.classList.remove('sel')});
+    G.sel=new Set();$('go').disabled=true;$('hint').textContent='Vedľa! Druhá šanca — skús znova.';return;
+  }
+  G.done=true;clearTimeout(G.tm);
+  const bOk=G.ba.length===corr.size&&G.ba.every(x=>corr.has(x));
+  let gain=0;
+  if(meOk&&G.q.retry){G.me++;G.streak=0}
+  else if(meOk){G.me++;G.streak++;gain=C_OK+2*(st.up.magnet||0)+(G.streak>=(st.up.streak?2:3)?C_STREAK:0);if(G.dbl>0)gain*=2}
+  else{G.streak=0}
+  if(!meOk||G.q.retry)G.miss.push(q);
+  if(G.dbl>0)G.dbl--;
+  if(bOk)G.bot++;
+  const s=st.q[q.id]||[0,0];s[0]++;if(meOk&&!G.q.retry)s[1]++;st.q[q.id]=s;
+  if(gain){st.coins+=gain;st.total+=gain;G.earned+=gain;coinsUI(true)}
+  save();snd(meOk?'ok':'no');
+  document.querySelectorAll('.op').forEach(b=>{const j=+b.dataset.j;b.disabled=true;b.classList.remove('sel');
+    if(corr.has(j)){b.classList.add('ok');b.classList.remove('gone')}else if(G.sel.has(j))b.classList.add('no');
+    b.querySelector('.bt').textContent=G.ba.includes(j)?'◄ CPU':''});
+  if(gain){const el=document.querySelector('.op.ok');if(el)pop(`+${gain}`,el)}
+  $('sMe').textContent=G.me;$('sBot').textContent=G.bot;
+  $('bs').className='bs done';
+  const streakOn=G.streak>=(st.up.streak?2:3);
+  $('bs').innerHTML=(meOk?`<span class="y">SPRÁVNE${G.q.retry?' (2. pokus)':streakOn?` · SÉRIA ${G.streak}`:''}</span> · `:'NESPRÁVNE · ')+`${esc(BOTS[G.lv][0])}: ${bOk?'správne':'vedľa'}`;
+  const last=G.i>=G.qs.length-1;
+  $('go').textContent=last&&G.me!==G.bot?'VÝSLEDOK':'ĎALEJ';$('go').disabled=false;
+  renderPw();
+}
+$('opts').onclick=e=>{const b=e.target.closest('.op');if(b)toggle(+b.dataset.j)};
+$('go').onclick=()=>{
+  if(!G.done){submit();return}
+  if(G.i<G.qs.length-1){G.i++;ask();return}
+  if(G.me===G.bot){const n=pick(1,G.used);if(n.length){G.used.add(n[0].id);G.qs.push(n[0]);G.i++;G.sd=true;ask();return}}
+  finish();
+};
+$('quit').onclick=()=>{clearTimeout(G.tm);renderMap();show('map')};
+document.addEventListener('keydown',e=>{
+  if($('game').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+  const n=parseInt(e.key,10),q=G.qs[G.i];
+  if(n>=1&&n<=q.o.length&&!G.done)toggle(n-1);
+  else if(/^[a-f]$/i.test(e.key)&&!G.done){const j=e.key.toLowerCase().charCodeAt(0)-97;if(j<q.o.length)toggle(j)}
+  else if(e.key==='Enter'&&!$('go').disabled){e.preventDefault();$('go').click()}
+});
+function finish(){
+  const win=G.me>G.bot,lv=G.lv,first=win&&!st.beaten.includes(lv);
+  let bonus=0;
+  if(win){bonus=C_WIN*(lv+1)*(first?2:1);st.coins+=bonus;st.total+=bonus;G.earned+=bonus}
+  if(first)st.beaten.push(lv);
+  save();coinsUI(bonus>0);snd(win?'win':'lose');
+  $('rIc').innerHTML=bot(lv,win?'sad':'happy');
+  const h=$('rH');h.className=win?'w':'l';
+  h.textContent=win?(lv===9&&first?'VŠETCI BOTI PORAZENÍ!':'YOU WIN!'):G.me===G.bot?'REMÍZA':'GAME OVER';
+  $('rS').innerHTML=`P1 <b>${G.me}</b> : <b>${G.bot}</b> ${esc(BOTS[lv][0])}<br><span class="y">+${G.earned} COINOV</span>${bonus?` (bonus za výhru ${bonus}${first?', prvá výhra ×2':''})`:''}${first&&lv<9?`<br>LEVEL ${lv+2} ODOMKNUTÝ`:''}`;
+  const nx=win&&lv<9;
+  $('rB').innerHTML=(nx?`<button class="btn" data-a="n">ĎALŠÍ: ${BOTS[lv+1][0]}</button>`:'')+
+    `<button class="btn ${nx?'sec':''}" data-a="r">${win?'ZNOVA':'SKÚSIŤ ZNOVA'}</button><button class="btn sec" data-a="s">SHOP</button><button class="btn sec" data-a="m">MAPA</button>`;
+  $('miss').innerHTML=G.miss.length?`<h3>NA ZOPAKOVANIE (${G.miss.length})</h3>`+G.miss.map(q=>
+    `<div class="mi"><p>${esc(q.q)}</p><span>${q.a.map(j=>String.fromCharCode(65+j)+') '+esc(q.o[j])).join('<br>')}</span></div>`).join(''):'<h3>PERFEKTNÁ HRA!</h3>';
+  show('res');
+}
+$('rB').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='n')start(G.lv+1);if(a==='r')start(G.lv);if(a==='m'){renderMap();show('map')}if(a==='s'){renderShop();show('shop')}};
+
+async function loadLb(){
+  if(!SB)return;
+  const {data,error}=await SB.rpc('leaderboard',{lim:20});
+  if(error||!data){$('lb').hidden=true;return}
+  $('lb').hidden=false;
+  $('lb').innerHTML=`<h2>REBRÍČEK</h2>${data.length?`<table><thead><tr><th>#</th><th>HRÁČ</th><th class="n">BOTI</th><th class="n">COINY</th></tr></thead><tbody>${
+    data.map((r,i)=>`<tr class="${r.me?'me':''}"><td>${i+1}</td><td>${esc(r.name)}</td><td class="n">${r.beaten}/10</td><td class="n">${r.total}</td></tr>`).join('')}</tbody></table>`:'<p>Zatiaľ nikto. Buď prvý.</p>'}`;
+}
+function accUI(){
+  $('accBtn').textContent=ME?NAME.toUpperCase().slice(0,12):'PRIHLÁSIŤ';
+  $('acc').innerHTML=ME?`<h2>PROFIL</h2><p>Prihlásený ako ${esc(ME.email||'')}. Postup sa ukladá do cloudu.</p>
+    <form id="nameF"><input id="nameI" maxlength="24" value="${esc(NAME)}" aria-label="Meno v rebríčku"><button class="btn">ULOŽIŤ MENO</button></form>
+    <div class="msg" id="accMsg"></div><button class="btn sec" id="outB">ODHLÁSIŤ</button>`
+   :`<h2>PRIHLÁSENIE</h2><p>Postup, coiny a nákupy sa uložia do cloudu a uvidíš ich na každom zariadení. Na mail ti príde prihlasovací odkaz.</p>
+    <form id="mailF"><input id="mailI" type="email" required placeholder="meno@stuba.sk" aria-label="E-mail"><button class="btn">POSLAŤ ODKAZ</button></form>
+    <div class="msg" id="accMsg"></div>`;
+}
+$('accBtn').onclick=()=>{if(!$('acc').hidden){renderMap();show('map')}else{accUI();show('acc')}};
+$('acc').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(e.target.id==='mailF'){
+    $('accMsg').textContent='Posielam…';
+    const {error}=await SB.auth.signInWithOtp({email:$('mailI').value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
+    $('accMsg').textContent=error?`Chyba: ${error.message}`:'Hotovo. Skontroluj mail a klikni na odkaz.';
+  }
+  if(e.target.id==='nameF'){
+    const n=$('nameI').value.trim().slice(0,24);if(!n)return;
+    NAME=n;cloudPush();accUI();$('accMsg').textContent='Meno uložené.';
+  }
+});
+$('acc').addEventListener('click',async e=>{
+  if(e.target.id!=='outB')return;
+  await SB.auth.signOut();
+  for(const k of Object.keys(st))delete st[k];norm(st);localSave();skin();
+  ME=null;accUI();renderMap();show('map');
+});
+async function onSession(s){
+  const u=s?.user||null;
+  if(!u||u.id===ME?.id)return;
+  ME=u;syncing=true;setSync('NAČÍTAVAM…');
+  const {data,error}=await SB.from('players').select('name,state').eq('id',u.id).maybeSingle();
+  syncing=false;
+  if(error){setSync('CHYBA SYNC');accUI();return}
+  if(data){NAME=data.name;for(const k of Object.keys(st))delete st[k];Object.assign(st,norm(data.state||{}));localSave();setSync('ULOŽENÉ')}
+  else{NAME=(u.email||'hrac').split('@')[0].slice(0,24);cloudPush()}
+  skin();accUI();
+  if(QS.length&&$('game').hidden&&$('res').hidden){renderMap();show('map')}
+}
+if(SB){
+  SB.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'))setTimeout(()=>onSession(s),0)});
+  accUI();
+}
+
+skin();coinsUI();
+fetch('qs.json').then(r=>r.json()).then(d=>{
+  QS=d;LECT=[...new Set(d.map(q=>q.l))].sort((a,b)=>a.localeCompare(b,'sk'));
+  if(st.topics){st.topics=st.topics.filter(t=>LECT.includes(t));if(!st.topics.length)st.topics=null}
+  renderMap();show('map');
+}).catch(()=>{$('sub').textContent='Otázky sa nepodarilo načítať.';show('map')});
+}
+</script>
+</body>
+</html>
